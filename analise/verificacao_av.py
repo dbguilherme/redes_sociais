@@ -33,8 +33,8 @@ from pathlib import Path
 
 import pandas as pd
 
-import fontes_extra
-import impressao_av as av
+import extracao.fontes_extra as fontes_extra
+import analise.impressao_av as av
 from config import CORRESPONDENCIAS_CSV, CORTES_CSV, DATA_DIR, VIRAIS_CSV, YTDLP_COOKIES_BROWSER
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -150,7 +150,7 @@ def main() -> None:
     IMPRESSOES.mkdir(exist_ok=True)
 
     if a.url:
-        from youtube_virais import detalhes_video
+        from extracao.youtube_virais import detalhes_video
         virais = [detalhes_video(a.url)]
     else:
         virais = pd.read_csv(VIRAIS_CSV).drop_duplicates("video_id").head(a.max_virais).to_dict("records")

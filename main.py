@@ -22,7 +22,7 @@ import pandas as pd
 
 # from busca_cruzada import procurar_em_outras_plataformas
 from config import TEMAS, VIRAIS_CSV # CORRESPONDENCIAS_CSV
-from youtube_virais import buscar_virais, detalhes_video
+from extracao.youtube_virais import buscar_virais, detalhes_video
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logging.getLogger("ddgs").setLevel(logging.WARNING)
