@@ -4,4 +4,4 @@ __pycache__/
 .venv/
 venv/
 /teste.py
-/data/dados_video.csv
+/data/dados_video.csv 
