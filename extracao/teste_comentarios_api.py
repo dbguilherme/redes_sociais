@@ -16,8 +16,7 @@ import requests
 import pandas as pd
 
 API_KEY = os.environ["YOUTUBE_API_KEY"]
-VIDEO_ID = "Gqc1rQtzWUk"
-
+from config import COLETA_DIR
 URL_COMENTARIOS = "https://www.googleapis.com/youtube/v3/commentThreads"
 URL_RESPOSTAS = "https://www.googleapis.com/youtube/v3/comments"
 
@@ -73,7 +72,7 @@ def buscar_respostas(arquivo, comentario_id):
     return quantidade
 
 
-def verificar_integridade():
+def verificar_integridade(caminho):
     """
     essa funcao posteriormente vai ser atualizada para que
     em vez de exibir esses prints de pseudo log de conferencia
@@ -81,7 +80,7 @@ def verificar_integridade():
     true caso o resultado passe pelo que for considerado 'valido'
     """
 
-    df = pd.read_csv("data/comentarios_youtube.csv")
+    df = pd.read_csv(caminho)
 
     print("\n=== RELATÓRIO DE INTEGRIDADE ===")
 
@@ -105,12 +104,16 @@ def verificar_integridade():
     print("======")
 
 
-def coletar_comentarios():
+def coletar_comentarios(VIDEO_ID, caminho=None):
     pagina = None
     principais = 0
     respostas = 0
 
-    with open("data/comentarios_youtube.csv", "w", newline="", encoding="utf-8") as arquivo:
+    if caminho is None:
+        caminho = COLETA_DIR / VIDEO_ID / "comentarios.csv"
+
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    with open(caminho, "w", newline="", encoding="utf-8") as arquivo:
         colunas = [
             "id", "tipo", "pai_id", "autor",
             "texto", "likes", "publicado_em"
@@ -153,7 +156,8 @@ def coletar_comentarios():
                 break
 
     print("Coleta finalizada!")
-    verificar_integridade()
+    verificar_integridade(caminho)
 
 
-coletar_comentarios()
+if __name__ == "__main__":
+    coletar_comentarios("Gqc1rQtzWUk")

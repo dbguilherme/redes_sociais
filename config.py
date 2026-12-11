@@ -14,6 +14,9 @@ BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
+COLETA_DIR = DATA_DIR / "coleta"
+COLETA_DIR.mkdir(exist_ok=True)
+
 TRANSCRICOES_DIR = DATA_DIR / "transcricoes"
 TRANSCRICOES_DIR.mkdir(exist_ok=True)
 
@@ -24,7 +27,7 @@ CANDIDATOS_CORTES_CSV = DATA_DIR / "candidatos_cortes.csv"
 
 # ─── YouTube (sem chave de API — tudo via yt-dlp) ─────────────────────────────
 MAX_VIRAIS           = 20     # quantos vídeos virais processar por execução
-RESULTADOS_POR_TERMO = 40     # vídeos listados por busca
+RESULTADOS_POR_TERMO = 100     # vídeos listados por busca
 
 # Conjuntos de termos de busca selecionáveis com --tema
 TEMAS: dict[str, list[str]] = {

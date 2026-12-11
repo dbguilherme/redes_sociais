@@ -14,14 +14,15 @@ Saídas em data/:
 """
 
 from __future__ import annotations
-
+from extracao.teste_comentarios_api import coletar_comentarios
 import argparse
 import logging
+from analise.cortes import buscar_cortes
 
 import pandas as pd
 
 # from busca_cruzada import procurar_em_outras_plataformas
-from config import TEMAS, VIRAIS_CSV # CORRESPONDENCIAS_CSV
+from config import TEMAS, VIRAIS_CSV, COLETA_DIR # CORRESPONDENCIAS_CSV
 from extracao.youtube_virais import buscar_virais, detalhes_video
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -38,17 +39,42 @@ def main() -> None:
     parser.add_argument("--dias", type=int, help="só vídeos publicados nos últimos N dias (sobrepõe --periodo)")
     parser.add_argument("--url", help="analisar um vídeo do YouTube específico")
     parser.add_argument("--max", type=int, default=None, help="limite de vídeos processados")
+    parser.add_argument("--top", type=int, default=None, help="quantidade de vídeos mais vistos para coleta de comentários")
     args = parser.parse_args()
+
+    if args.top is not None and args.top <= 0:
+        parser.error("--top deve ser maior que zero")
 
     if args.url:
         virais = [detalhes_video(args.url)]
     else:
-        virais = buscar_virais([args.termo] if args.termo else TEMAS[args.tema], args.periodo, args.dias)
+        virais = buscar_virais([args.termo] if args.termo else TEMAS[args.tema], args.periodo, args.dias, top=args.top)
+
+    virais = [video for video in virais if video is not None]
+
     if args.max:
         virais = virais[:args.max]
 
     pd.DataFrame(virais).to_csv(VIRAIS_CSV, index=False)
     logger.info("Virais salvos em %s", VIRAIS_CSV)
+
+    if args.top is not None:
+        for i, video in enumerate(virais, 1):
+            logger.info("[%d/%d] Coletando comentários de %s", i, len(virais), video["titulo"])
+            coletar_comentarios(video["video_id"])
+
+            logger.info("Buscando cortes de %s", video["titulo"])
+            cortes = buscar_cortes(video)
+
+            for corte in cortes:
+                id_corte = corte["url"].split("v=")[-1]
+
+                logger.info("Coletando comentários do corte %s", id_corte)
+
+                coletar_comentarios(
+                    id_corte,
+                    COLETA_DIR / video["video_id"] / "comentarios_cortes" / f"{id_corte}.csv"
+                )
 
     #todas = []
     #for i, video in enumerate(virais, 1):

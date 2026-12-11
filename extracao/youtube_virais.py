@@ -95,12 +95,13 @@ def _periodo_para_dias(dias: int) -> str:
     return "hoje" if dias <= 1 else "semana" if dias <= 7 else "mes" if dias <= 31 else "ano"
 
 
-def buscar_virais(termos: list[str], periodo: str = "semana", dias: Optional[int] = None) -> list[dict]:
+def buscar_virais(termos: list[str], periodo: str = "semana", dias: Optional[int] = None, top: Optional[int] = None) -> list[dict]:
     """
     Retorna os vídeos virais ordenados por views_por_hora.
 
     dias → sobrepõe 'periodo': usa o filtro do YouTube que cobre a janela e
            descarta vídeos publicados antes de hoje - dias.
+    top → quando informado, retorna os vídeos com mais visualizações totais.
     """
     if dias:
         periodo = _periodo_para_dias(dias)
@@ -113,7 +114,8 @@ def buscar_virais(termos: list[str], periodo: str = "semana", dias: Optional[int
 
     # Só abre os mais vistos (cada extração completa é uma requisição)
     candidatos = sorted(rasos.values(), key=lambda e: e.get("view_count") or 0, reverse=True)
-    candidatos = [e for e in candidatos if (e.get("view_count") or 0) >= MIN_VIEWS][:MAX_VIRAIS * 2]
+    if top is None:
+        candidatos = [e for e in candidatos if (e.get("view_count") or 0) >= MIN_VIEWS][:MAX_VIRAIS * 2]
 
     videos = []
     for e in candidatos:
@@ -124,6 +126,10 @@ def buscar_virais(termos: list[str], periodo: str = "semana", dias: Optional[int
     if dias:
         limite = datetime.now(timezone.utc) - timedelta(days=dias)
         videos = [v for v in videos if v["publicado_em"] and v["publicado_em"] >= limite]
+
+    if top is not None:
+        videos.sort(key=lambda v: v.get("views") or 0, reverse=True)
+        return videos[:top]
 
     virais = [v for v in videos if _eh_viral(v)]
     virais.sort(key=lambda v: v.get("views_por_hora") or 0, reverse=True)

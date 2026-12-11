@@ -35,6 +35,7 @@ import pandas as pd
 from analise.busca_cruzada import _palavras_chave, extrair_metadados
 
 from config import (
+    COLETA_DIR,
     CANDIDATOS_CORTES_CSV,
     CORRESPONDENCIAS_CSV,
     CORTES_CSV,
@@ -190,14 +191,8 @@ def _id_corte(url: str) -> str:
 
 # ─── Pipeline ─────────────────────────────────────────────────────────────────
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sem-busca", action="store_true", help="não faz novas buscas web")
-    parser.add_argument("--retomar", action="store_true", help="reusa os candidatos curtos da última execução")
-    args = parser.parse_args()
-
-    virais = pd.read_csv(VIRAIS_CSV, parse_dates=["publicado_em"]).drop_duplicates("video_id")
-
+def executar_pipeline(virais, candidatos_csv=CANDIDATOS_CORTES_CSV, cortes_csv=CORTES_CSV,
+                      sem_busca=False, retomar=False, reaproveitar=True) -> list[dict]:
     # 1. Transcrições das lives
     indices = {}
     for v in virais.itertuples():
@@ -206,28 +201,40 @@ def main() -> None:
             indices[v.video_id] = indexar(seg)
     logger.info("%d de %d vídeos virais com transcrição", len(indices), len(virais))
 
-    if args.retomar and CANDIDATOS_CORTES_CSV.exists():
-        curtos = pd.read_csv(CANDIDATOS_CORTES_CSV).to_dict("records")
+    if not indices:
+        logger.warning("Nenhum vídeo com transcrição")
+        pd.DataFrame(columns=["url"]).to_csv(candidatos_csv, index=False)
+        pd.DataFrame(columns=["url", "eh_corte"]).to_csv(cortes_csv, index=False)
+        return []
+
+    if retomar and candidatos_csv.exists():
+        curtos = pd.read_csv(candidatos_csv).to_dict("records")
     else:
         # 2. Candidatos (sem duplicatas)
-        candidatos = _candidatos_anteriores() + ([] if args.sem_busca else buscar_candidatos(virais))
+        candidatos = (_candidatos_anteriores() if reaproveitar else []) + ([] if sem_busca else buscar_candidatos(virais))
         candidatos = list({c["url"]: c for c in candidatos}.values())
+        urls_originais = {f"https://www.youtube.com/watch?v={vid}" for vid in virais["video_id"]}
+        candidatos = [c for c in candidatos if c["url"] not in urls_originais]
         logger.info("%d candidatos únicos", len(candidatos))
 
         # 3. Só vídeos curtos, publicados depois do vídeo viral mais antigo
-        inicio_janela = virais["publicado_em"].min().timestamp() - 86400
+        publicado = virais["publicado_em"].min()
+        inicio_janela = publicado.timestamp() - 86400 if pd.notna(publicado) else None
         curtos = []
         for c in map(_completar_metadados, candidatos):
             dur, ts = c.get("duracao_s"), c.get("timestamp")
-            if pd.notna(dur) and 0 < dur <= DURACAO_MAX_CORTE and (pd.isna(ts) or ts >= inicio_janela):
+            if pd.notna(dur) and 0 < dur <= DURACAO_MAX_CORTE and (inicio_janela is None or pd.isna(ts) or ts >= inicio_janela):
                 curtos.append(c)
-        pd.DataFrame(curtos).to_csv(CANDIDATOS_CORTES_CSV, index=False)
+        pd.DataFrame(curtos, columns=None if curtos else ["url"]).to_csv(candidatos_csv, index=False)
     logger.info("%d candidatos curtos (≤ %d s) para transcrever", len(curtos), DURACAO_MAX_CORTE)
 
     # 4. Transcreve e compara com todas as lives
     titulos = virais.set_index("video_id")["titulo"].to_dict()
     resultados = []
+    urls_originais = {f"https://www.youtube.com/watch?v={vid}" for vid in virais["video_id"]}
     for i, c in enumerate(curtos, 1):
+        if c["url"] in urls_originais:
+            continue
         seg = transcrever_corte(c["plataforma"], c["url"], _id_corte(c["url"]))
         if not seg:
             continue
@@ -249,12 +256,34 @@ def main() -> None:
         if eh_corte:
             logger.info("  ✔ [%d/%d] %-9s cobertura=%.2f em %s de '%s' — %s", i, len(curtos), c["plataforma"],
                         melhor["cobertura"], resultados[-1]["inicio_hhmmss"], titulos[melhor["yt_video_id"]][:40], c["url"])
-        pd.DataFrame(resultados).sort_values("cobertura", ascending=False).to_csv(CORTES_CSV, index=False)
+        pd.DataFrame(resultados).sort_values("cobertura", ascending=False).to_csv(cortes_csv, index=False)
 
     df = pd.DataFrame(resultados)
     if len(df):
         logger.info("Cortes confirmados por plataforma:\n%s", df[df["eh_corte"]].groupby("plataforma").size().to_string())
-    logger.info("Resultados em %s", CORTES_CSV)
+    else:
+        pd.DataFrame(columns=["url", "eh_corte"]).to_csv(cortes_csv, index=False)
+    logger.info("Resultados em %s", cortes_csv)
+    return [c for c in resultados if c["eh_corte"]]
+
+
+
+def buscar_cortes(video: dict) -> list[dict]:
+    virais = pd.DataFrame([video])
+    virais["publicado_em"] = pd.to_datetime(virais["publicado_em"], utc=True)
+    pasta = COLETA_DIR / video["video_id"]
+    pasta.mkdir(parents=True, exist_ok=True)
+    return executar_pipeline(virais, pasta / "candidatos_cortes.csv", pasta / "cortes.csv", reaproveitar=False)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--sem-busca", action="store_true", help="não faz novas buscas web")
+    parser.add_argument("--retomar", action="store_true", help="reusa os candidatos curtos da última execução")
+    args = parser.parse_args()
+
+    virais = pd.read_csv(VIRAIS_CSV, parse_dates=["publicado_em"]).drop_duplicates("video_id")
+    executar_pipeline(virais, sem_busca=args.sem_busca, retomar=args.retomar)
 
 
 if __name__ == "__main__":
